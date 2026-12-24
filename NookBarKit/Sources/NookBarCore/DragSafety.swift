@@ -50,11 +50,14 @@ public struct DragConditions: Sendable {
     public var sinceMouseMoved: Duration
     /// How long ago the active Space changed; nil when it has not since NookBar started.
     public var sinceSpaceChange: Duration?
+    /// The screen is locked, the main display asleep, or another user's session in front. It blocks no run; a repair
+    /// NookBar starts by itself once the Mac is at rest waits for it to end (R5 of SPEC-FURL-2026-12-24-001).
+    public var screenAway: Bool
 
     public init(
         zoomOn: Bool = false, mainMenuBarOnScreen: Bool = true, windows: [OwnedWindow] = [],
         displays: [ScreenRect] = [], menuOpen: Bool = false, mouseButtonDown: Bool = false,
-        sinceMouseMoved: Duration = .seconds(60), sinceSpaceChange: Duration? = nil
+        sinceMouseMoved: Duration = .seconds(60), sinceSpaceChange: Duration? = nil, screenAway: Bool = false
     ) {
         self.zoomOn = zoomOn
         self.mainMenuBarOnScreen = mainMenuBarOnScreen
@@ -64,6 +67,7 @@ public struct DragConditions: Sendable {
         self.mouseButtonDown = mouseButtonDown
         self.sinceMouseMoved = sinceMouseMoved
         self.sinceSpaceChange = sinceSpaceChange
+        self.screenAway = screenAway
     }
 }
 

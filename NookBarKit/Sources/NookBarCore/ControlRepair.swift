@@ -91,13 +91,33 @@ public enum ControlRepair {
         return nil
     }
 
-    /// Whether `reading` lists the Hidden zone's filler anywhere but right before that zone's extension, so that a
-    /// repair would move it (R5 of SPEC-FURL-2026-11-24-004); false while the reading lacks either.
-    public static func fillerMisplaced(in reading: MenuBarReading) -> Bool {
+    /// Whether `reading` lists the Hidden zone's filler anywhere but right before that zone's extension, or its divider
+    /// right of the extension, so that the collapsed zone brings MenuBarAgent's « back on the widest display (D5 of
+    /// SPEC-FURL-2026-12-24-001); false while the reading lacks one of the three.
+    public static func hiddenPairMisplaced(in reading: MenuBarReading) -> Bool {
         guard let filler = reading.identities.firstIndex(of: .own(ControlItem.hiddenFiller.identifier)),
-            let hiddenExtension = reading.identities.firstIndex(of: .own(ControlItem.hiddenExtension.identifier))
+            let hiddenExtension = reading.identities.firstIndex(of: .own(ControlItem.hiddenExtension.identifier)),
+            let divider = reading.identities.firstIndex(of: .own(ControlItem.hiddenDivider.identifier))
         else { return false }
-        return filler != hiddenExtension - 1
+        return filler != hiddenExtension - 1 || divider > hiddenExtension
+    }
+
+    /// Whether `reading` lists NookBar's five required items as HIDE-23 calls out of order: the always-hidden pair, the
+    /// hidden pair and the icon not in that order, or a pair split by anything but the filler. A repair then has to move
+    /// the extension too: moved against an extension left of another app's item, the divider would take that item out of
+    /// Hidden (D3, Q1 of SPEC-FURL-2026-12-24-001). False while the reading lacks one of the five.
+    public static func controlsOutOfOrder(in reading: MenuBarReading) -> Bool {
+        let filler = ItemIdentity.own(ControlItem.hiddenFiller.identifier)
+        let order = reading.identities.filter { $0 != filler }
+        func places(_ controls: [ControlItem]) -> [Int]? {
+            let found = controls.compactMap { order.firstIndex(of: .own($0.identifier)) }
+            return found.count == controls.count ? found.sorted() : nil
+        }
+        guard let alwaysHidden = places([.alwaysHiddenDivider, .alwaysHiddenExtension]),
+            let hidden = places([.hiddenDivider, .hiddenExtension]), let icon = places([.icon])
+        else { return false }
+        return alwaysHidden[1] != alwaysHidden[0] + 1 || hidden[1] != hidden[0] + 1 || alwaysHidden[1] > hidden[0]
+            || hidden[1] > icon[0]
     }
 
     /// The items `reading` lists between NookBar's hidden extension and its icon, left to right: an item there stays in

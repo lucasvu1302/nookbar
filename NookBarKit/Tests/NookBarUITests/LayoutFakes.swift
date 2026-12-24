@@ -400,6 +400,8 @@ final class FakeZoneHolding: ZoneHolding {
     let bar: FakeArrangeBar
     var everyZoneShown = true
     var reflectsBarOrder = false
+    /// What the collapsed bar's last look said (SPEC-FURL-2026-12-24-001); a test sets it.
+    var hiddenPairMisplaced = false
     private var _canArrange = true
     private var _isOutOfOrder = false
     private(set) var begins = 0
@@ -441,9 +443,13 @@ final class FakeZoneHolding: ZoneHolding {
         onBeginArranging?()
     }
 
+    /// Called as a run lets the zones go, so that a test can collapse them and look at the bar again.
+    var onEndArranging: (() -> Void)?
+
     func endArranging() {
         ends += 1
         bar.untrimmedControls = []
+        onEndArranging?()
     }
 
     func setUntrimmedControls(_ controls: Set<ControlItem>) {
@@ -463,6 +469,8 @@ final class FakeDragConditions: DragConditionsReading {
     var missionControl: FakeMissionControl?
     var mainMenuBar: FakeMainMenuBar?
     private(set) var reads = 0
+    /// Called at each read, so that a test can press Stop while a run waits for the mouse.
+    var onRead: (() -> Void)?
 
     var missionControlOpen: Bool {
         missionControl?.look() ?? false
@@ -474,6 +482,7 @@ final class FakeDragConditions: DragConditionsReading {
 
     func conditions() -> DragConditions {
         reads += 1
+        onRead?()
         return queue.isEmpty ? current : queue.removeFirst()
     }
 }

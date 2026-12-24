@@ -12,6 +12,9 @@ public protocol ZoneHolding: AnyObject {
     var canArrange: Bool { get }
     /// Whether NookBar's controls are specifically flagged `.outOfOrder` (auto-repairable via tagged drags).
     var isOutOfOrder: Bool { get }
+    /// Whether the collapsed Hidden zone's divider, filler and extension were out of their order at the last look that
+    /// could tell; false while Hidden shows and where the filler has no rule (SPEC-FURL-2026-12-24-001).
+    var hiddenPairMisplaced: Bool { get }
     /// Each of NookBar's items from its window's left edge to its right edge, as AppKit reports them (finding 18).
     var ownSpans: [ControlItem: ClosedRange<Double>] { get }
     /// Shows every zone until `endArranging()`, keeping what the user asks meanwhile for after.
@@ -228,6 +231,12 @@ public final class LayoutController {
     /// SPEC-FURL-2026-11-19-001, review F22).
     public static let autoRepairLimit = 3
     public static let autoRepairWindow: Duration = .seconds(600)
+    /// How long the mouse has been still before NookBar opens the zones by itself to repair Hidden's items: the owner's
+    /// "once the Mac is at rest" (R2 of SPEC-FURL-2026-12-24-001).
+    public static let restStill: Duration = .seconds(2)
+    /// The first and the longest wait between two looks for that rest (INV3).
+    public static let hiddenPairFirstWait: Duration = .seconds(2)
+    public static let hiddenPairLongestWait: Duration = .seconds(30)
 
     public private(set) var profiles: ProfileSet?
     /// The last full reading, which the arrangement in Settings shows.
@@ -304,8 +313,26 @@ public final class LayoutController {
     @ObservationIgnored private var stopped = false
     /// Avoids retrying automatic control-order repair repeatedly while macOS keeps controls out of order.
     @ObservationIgnored private var autoRepairAttemptedForOutOfOrder = false
-    /// NookBar moved its misplaced filler, or tried to, once since it started (R5 of SPEC-FURL-2026-11-24-004).
-    @ObservationIgnored private var fillerRepairAttempted = false
+    /// The automatic repair of Hidden's items queued and not yet begun, and when it was counted in `autoRepairTimes`
+    /// (D3, D4 of SPEC-FURL-2026-12-24-001); nil for every other `.repairControls`, Fix Order's included.
+    private struct HiddenPairRepair {
+        var countedAt: ContinuousClock.Instant
+        /// Asked for by a look at the collapsed bar, not by a reading.
+        var atRest: Bool
+    }
+    @ObservationIgnored private var hiddenPairRepairQueued: HiddenPairRepair?
+    /// The run under way is that repair: it moves only the filler and the divider unless the items are out of order.
+    @ObservationIgnored private var repairsHiddenPairOnly = false
+    /// That repair ran to its end, or was stopped by the user, with Hidden's items still out of their order: it is not
+    /// tried again until a full reading shows them in order, so that NookBar never fights macOS (R4).
+    @ObservationIgnored private var hiddenPairRepairFailed = false
+    /// A full reading found nothing to move where the collapsed bar's look had: looks are not believed until one finds
+    /// the order right (R2.d).
+    @ObservationIgnored private var hiddenPairLookDoubted = false
+    /// Waits for the Mac to be at rest while Hidden's items are out of their order (D3).
+    @ObservationIgnored private var hiddenPairWait: Task<Void, Never>?
+    /// How long `hiddenPairWait` sleeps before its next look: doubled after each, `hiddenPairLongestWait` at most.
+    @ObservationIgnored private var hiddenPairDelay = LayoutController.hiddenPairFirstWait
     /// NookBar tried to tuck items stranded between Hidden's extension and the icon since a full reading last showed that
     /// gap with nothing it can move, so it does not try again in the same episode (R1.d of SPEC-FURL-2026-11-28-001).
     @ObservationIgnored private var strandedTuckAttempted = false
@@ -489,6 +516,12 @@ public final class LayoutController {
         cancelZoneRelease()
         pendingEdits = []
         queue = []
+        // An automatic repair of Hidden's items stays stopped, queued or under way, whatever its run then ends with: the
+        // mouse that pressed Stop may end it as blocked (R5.b of SPEC-FURL-2026-12-24-001).
+        if hiddenPairRepairQueued != nil || repairsHiddenPairOnly {
+            hiddenPairRepairQueued = nil
+            hiddenPairRepairFailed = true
+        }
         flushRepairWaiters(false)
         requestedProfile = nil
         if runner != nil {
@@ -769,6 +802,8 @@ public final class LayoutController {
             finish(.repair, .refused(.noAccessibility))
             return
         }
+        // The user's repair is the whole one, also when an automatic one of Hidden's items waits in the queue (U4).
+        hiddenPairRepairQueued = nil
         enqueue(.repairControls)
     }
 
@@ -907,16 +942,15 @@ public final class LayoutController {
             enqueue(.repairControls)
             return
         }
-        // R5 of SPEC-FURL-2026-11-24-004: the Hidden zone's filler anywhere but right before the hidden extension, as a
-        // new item is after an update, is moved there once a session, under the conditions of the repair above. NookBar
-        // hides without it meanwhile, so nothing reads out of order.
-        if !fillerRepairAttempted, zones.canArrange, reading.zonesShown, reading.isComplete, reading.ownItemsFound,
-            mainMenuBarOnScreen, ControlRepair.fillerMisplaced(in: reading), activity == .idle, runner == nil,
-            canDrag, !recordsDrags, mayRepairOnItsOwn()
+        // R3 of SPEC-FURL-2026-12-24-001: Hidden's divider, filler and extension out of their order, as after an update
+        // that adds the filler or once macOS has reordered them, are put back under the conditions of the repair above,
+        // with nothing blocking a drag. NookBar hides with them in any order meanwhile, so nothing reads out of order.
+        noteHiddenPair(in: reading, mainMenuBarOnScreen: mainMenuBarOnScreen)
+        if ControlRepair.hiddenPairMisplaced(in: reading), !hiddenPairRepairFailed, zones.canArrange,
+            reading.zonesShown, reading.isComplete, reading.ownItemsFound, mainMenuBarOnScreen, activity == .idle,
+            runner == nil, canDrag, !recordsDrags, mayDrag(conditions.conditions()), mayRepairOnItsOwn()
         {
-            fillerRepairAttempted = true
-            autoRepairTimes.append(now())
-            enqueue(.repairControls)
+            enqueueHiddenPairRepair(atRest: false)
             return
         } else if !strandedTuckAttempted, !stranded.isEmpty, zones.canArrange, reading.zonesShown, reading.isComplete,
             reading.ownItemsFound, mainMenuBarOnScreen, activity == .idle, runner == nil, canDrag, !recordsDrags,
@@ -964,6 +998,93 @@ public final class LayoutController {
         }
         guard holds.isEmpty else { return }
         record(reading, unplaced: newKeys(in: reading))
+    }
+
+    // MARK: - Hidden's items out of their order (SPEC-FURL-2026-12-24-001)
+
+    /// A look at the still bar with Hidden collapsed told whether that zone's items are out of their order: NookBar then
+    /// waits for the Mac to be at rest and repairs them, or stops waiting (D3).
+    public func noteHiddenPairLook(misplaced: Bool) {
+        guard misplaced else {
+            hiddenPairLookDoubted = false
+            hiddenPairDelay = Self.hiddenPairFirstWait
+            hiddenPairWait?.cancel()
+            hiddenPairWait = nil
+            return
+        }
+        guard hiddenPairWait == nil, mayWaitForHiddenPair else { return }
+        hiddenPairWait = Task { @MainActor [weak self] in
+            while let sleep = self?.sleep, let delay = self?.hiddenPairDelay {
+                try? await pause(sleep, for: delay)
+                guard let self, !Task.isCancelled else { return }
+                // The zones shown, the order right again or NookBar quitting end the wait; the next collapse looks again.
+                guard zones.hiddenPairMisplaced, mayWaitForHiddenPair else {
+                    hiddenPairWait = nil
+                    return
+                }
+                hiddenPairDelay = min(delay * 2, Self.hiddenPairLongestWait)
+                guard mayRepairOnItsOwn() else {
+                    hiddenPairDelay = Self.hiddenPairLongestWait
+                    continue
+                }
+                guard isAtRest else { continue }
+                hiddenPairWait = nil
+                enqueueHiddenPairRepair(atRest: true)
+                return
+            }
+        }
+    }
+
+    /// Whether waiting for the Mac to be at rest can lead to a repair of Hidden's items.
+    private var mayWaitForHiddenPair: Bool {
+        !stopped && canDrag && !recordsDrags && !hiddenPairRepairFailed && !hiddenPairLookDoubted
+    }
+
+    /// Nothing of NookBar's runs or waits, a repair may drag, and the mouse has been still for `restStill`.
+    private var isAtRest: Bool {
+        guard activity == .idle, runner == nil, zones.canArrange else { return false }
+        let conditions = conditions.conditions()
+        return mayDrag(conditions) && conditions.sinceMouseMoved >= Self.restStill
+    }
+
+    /// Whether an automatic repair of Hidden's items may start under `conditions`: nothing blocks a drag, and the user's
+    /// screen is in front, since behind a locked one the drags would reach no menu bar (R5).
+    private func mayDrag(_ conditions: DragConditions) -> Bool {
+        DragSafety.block(conditions) == nil && !conditions.screenAway
+    }
+
+    private func enqueueHiddenPairRepair(atRest: Bool) {
+        let instant = now()
+        hiddenPairRepairQueued = HiddenPairRepair(countedAt: instant, atRest: atRest)
+        autoRepairTimes.append(instant)
+        enqueue(.repairControls)
+    }
+
+    /// A full reading that shows Hidden's items in order lets NookBar repair them again (R4).
+    private func noteHiddenPair(in reading: MenuBarReading, mainMenuBarOnScreen: Bool) {
+        if reading.isFull(mainMenuBarOnScreen: mainMenuBarOnScreen), !ControlRepair.hiddenPairMisplaced(in: reading) {
+            hiddenPairRepairFailed = false
+        }
+    }
+
+    /// What an automatic repair of Hidden's items leaves behind (D4): one refused because a drag was blocked is not
+    /// counted and comes back; one that ended with the order still wrong, or that the user stopped, does not.
+    private func concludeHiddenPairRepair(_ repair: HiddenPairRepair, _ result: ArrangeResult) {
+        switch result {
+        case .refused(.blocked):
+            if let index = autoRepairTimes.lastIndex(of: repair.countedAt) {
+                autoRepairTimes.remove(at: index)
+            }
+        case .done(let drags):
+            hiddenPairDelay = Self.hiddenPairFirstWait
+            if drags == 0, repair.atRest {
+                hiddenPairLookDoubted = true
+            }
+        case .refused(.notReached), .failed(.notReached, _), .refused(.cancelled), .failed(.cancelled, _):
+            hiddenPairRepairFailed = true
+        default:
+            break
+        }
     }
 
     // MARK: - The notch (HIDE-08, slice 10)
@@ -1109,6 +1230,8 @@ public final class LayoutController {
         runner?.cancel()
         spaceLook?.cancel()
         spaceLook = nil
+        hiddenPairWait?.cancel()
+        hiddenPairWait = nil
         dragger.releaseHeld()
         // A run that already moved an item may not come back before NookBar quits, so the flag is written now (R4), and
         // the log says that the bar was not read after its drags (D2 of SPEC-FURL-2026-11-21-006).
@@ -1362,8 +1485,20 @@ public final class LayoutController {
             switchingTo = id
             switchStarted = now()
         }
+        let hiddenPairRepair = job == .repairControls ? hiddenPairRepairQueued : nil
+        if hiddenPairRepair != nil {
+            hiddenPairRepairQueued = nil
+        }
+        repairsHiddenPairOnly = hiddenPairRepair != nil
         let (result, reading) = await run(job)
+        repairsHiddenPairOnly = false
         runningEdits = []
+        if let reading {
+            noteHiddenPair(in: reading, mainMenuBarOnScreen: true)
+        }
+        if let hiddenPairRepair {
+            concludeHiddenPairRepair(hiddenPairRepair, result)
+        }
         if let reading {
             conclude(job, result, reading)
         } else if case .notch(let keys) = job {
@@ -1605,12 +1740,17 @@ public final class LayoutController {
         let dragsBefore = drags
         defer { repairDrags += drags - dragsBefore }
         var reading = initial
+        // An automatic repair of Hidden's items leaves the extension, and so every other app's item, in its zone; items
+        // out of order need the whole repair, which moves it against the icon (D3, Q1 of SPEC-FURL-2026-12-24-001).
+        let hiddenPairOnly = repairsHiddenPairOnly && !ControlRepair.controlsOutOfOrder(in: initial)
+        func nextMove(in reading: MenuBarReading) -> ControlRepair.PlannedMove? {
+            if hiddenPairOnly, !ControlRepair.hiddenPairMisplaced(in: reading) { return nil }
+            return ControlRepair.nextMove(
+                in: reading, ownSpans: zones.ownSpans, anchorHiddenPairToIcon: !hiddenPairOnly)
+        }
         var lastAttempted: (control: ControlItem, anchor: ControlItem, beforeAnchor: Bool)?
         for _ in 0..<8 {
-            guard
-                var trackedMove = ControlRepair.nextMove(
-                    in: reading, ownSpans: zones.ownSpans, anchorHiddenPairToIcon: true)
-            else { break }
+            guard var trackedMove = nextMove(in: reading) else { break }
             let stepKey = (
                 control: trackedMove.control, anchor: trackedMove.anchor, beforeAnchor: trackedMove.beforeAnchor
             )
@@ -1629,10 +1769,7 @@ public final class LayoutController {
                 prepare: {
                     guard !Task.isCancelled else { return .stop(.interrupted) }
                     if self.cancelRequested { return .stop(.cancelled) }
-                    guard
-                        let currentMove = ControlRepair.nextMove(
-                            in: reading, ownSpans: self.zones.ownSpans, anchorHiddenPairToIcon: true)
-                    else { return .skip }
+                    guard let currentMove = nextMove(in: reading) else { return .skip }
                     guard MenuBarGeometry.menuBarContains(quartz: currentMove.points.start, displays: self.displays()),
                         MenuBarGeometry.menuBarContains(quartz: currentMove.points.end, displays: self.displays())
                     else { return .stop(.notFound) }
@@ -1754,6 +1891,10 @@ public final class LayoutController {
             if case .repairControls = job {
                 if let fresh = try await settledReading() {
                     reading = fresh
+                }
+                // The zones hide with Hidden's items in any order, so only the reading says that macOS ignored the drags.
+                if repairsHiddenPairOnly, ControlRepair.hiddenPairMisplaced(in: reading) {
+                    return (outcome(.notReached, drags), reading)
                 }
                 return (.done(drags: drags), reading)
             }

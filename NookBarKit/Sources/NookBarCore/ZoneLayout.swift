@@ -19,7 +19,7 @@ public struct ControlState: Equatable, Sendable {
     }
 }
 
-/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-11-25-002):
+/// The lengths of NookBar's dividers and extensions for the zones that show (HIDE-10, HIDE-31, ADR-FURL-2026-12-24-001):
 /// a shown zone's divider is `DividerLength.lined` with its line when lines are on, solid for Hidden and dashed for
 /// Always hidden when that zone has items, else `DividerLength.shown`, and its extension stays on at 1 pt trimmed (or
 /// 0 pt, a 16 pt gap, untrimmed), or with the Arrow gap `DividerLength.arrow` with its arrow (ADR-FURL-2026-11-25-001);

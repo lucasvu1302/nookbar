@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/StyleEvents.swift", "NookBarKit/Sources/NookBarUI/StyleController.swift", "NookBarKit/Sources/NookBarUI/StyleOverlay.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPanel.swift", "NookBarKit/Sources/NookBarUI/QuickSearchPanel.swift", "NookBarKit/Sources/NookBarUI/StatusItemController.swift", "NookBar/HotkeyBench.swift", "NookBar/NookBarRuntime.swift"]
 supersedes: []
 superseded-by:
-refs: ["owner option card A2 2026-11-26: Làm mượt lớp bề mặt 120Hz, giữ vách ngăn vật lý 1 bước", "owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-002, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-10-001, ADR-FURL-2026-11-25-002, ADR-FURL-2026-11-26-002, ADR-FURL-2026-11-26-003, HIDE-27, HIDE-28, BAR-12, SEARCH-08, STYLE-07, STYLE-09]
+refs: ["owner option card A2 2026-11-26: Làm mượt lớp bề mặt 120Hz, giữ vách ngăn vật lý 1 bước", "owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-002, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-10-001, ADR-FURL-2026-12-24-001, ADR-FURL-2026-11-26-002, ADR-FURL-2026-11-26-003, HIDE-27, HIDE-28, BAR-12, SEARCH-08, STYLE-07, STYLE-09]
 ---
 
 # Move NookBar's own surfaces at the display's refresh rate when zones hide or show, while the dividers keep changing in one step
@@ -17,7 +17,7 @@ When Reduce Motion is off, move NookBar's own surfaces at the display's refresh 
 
 ## Context
 
-Under ADR-FURL-2026-11-25-002 the lengths of NookBar's dividers change in one step on clicks, hover, scroll and shortcuts, because animating 1 pt to 1200/700 pt slides hidden icons across the middle of the bar (G10, finding 27). NookBar's own surfaces, the style overlay's capsules, the secondary bar, Quick Search and the icon, changed in one frame too. On 2026-11-26 the owner asked for them to move smoothly (card A2).
+Under ADR-FURL-2026-12-24-001 the lengths of NookBar's dividers change in one step on clicks, hover, scroll and shortcuts, because animating 1 pt to 1200/700 pt slides hidden icons across the middle of the bar (G10, finding 27). NookBar's own surfaces, the style overlay's capsules, the secondary bar, Quick Search and the icon, changed in one frame too. On 2026-11-26 the owner asked for them to move smoothly (card A2).
 
 agy's first version animated every reading of the bar's items, so switching apps ran a display link on a style that had not changed; documented a Full Bar morph that never ran, since a zone change does not alter Full Bar; faded the panels' layers rather than their windows, so a reopened panel could stay half drawn or be closed by a stale fade; and documented "120 Hz" on every display and a 0.16 s spring that settles in about 0.4 s. The review of 2026-11-28 (SPEC-FURL-2026-11-28-001) found these.
 
