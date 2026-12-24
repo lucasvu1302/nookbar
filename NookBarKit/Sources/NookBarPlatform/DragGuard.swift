@@ -6,8 +6,9 @@ import NookBarCore
 /// What may keep NookBar from dragging now (HIDE-24, R5): Zoom, the main display's menu bar off screen, Mission Control
 /// (a WindowManager window at its level, or a Dock window above its own, over a display: ADR-FURL-2026-11-13-001), a
 /// Spotlight window (Spotlight's own, or Siri AI's field on macOS 27.2), a Space change under 1 s ago, an open menu and
-/// a mouse in use. It reads the window list's owners, levels and bounds, which macOS gives without Screen Recording,
-/// and never a window's name; `DragSafety` in NookBarCore decides.
+/// a mouse in use. It also tells whether the screen is locked or asleep, which blocks no run. It reads the window list's
+/// owners, levels and bounds, which macOS gives without Screen Recording, and never a window's name; `DragSafety` in
+/// NookBarCore decides.
 @MainActor
 public final class DragGuard: DragConditionsReading {
     /// What the guard reads of macOS; tests replace each call.
@@ -19,11 +20,14 @@ public final class DragGuard: DragConditionsReading {
         public var buttonDown: () -> Bool
         public var sinceMouseMoved: () -> Duration
         public var now: () -> ContinuousClock.Instant
+        /// Whether the screen is locked, the main display asleep or another user's session in front.
+        public var screenAway: () -> Bool
 
         public init(
             zoomOn: @escaping () -> Bool, windows: @escaping () -> [OwnedWindow],
             displays: @escaping () -> [ScreenRect], buttonDown: @escaping () -> Bool,
-            sinceMouseMoved: @escaping () -> Duration, now: @escaping () -> ContinuousClock.Instant
+            sinceMouseMoved: @escaping () -> Duration, now: @escaping () -> ContinuousClock.Instant,
+            screenAway: @escaping () -> Bool = { false }
         ) {
             self.zoomOn = zoomOn
             self.windows = windows
@@ -31,6 +35,7 @@ public final class DragGuard: DragConditionsReading {
             self.buttonDown = buttonDown
             self.sinceMouseMoved = sinceMouseMoved
             self.now = now
+            self.screenAway = screenAway
         }
 
         public static var macOS: System {
@@ -60,7 +65,11 @@ public final class DragGuard: DragConditionsReading {
                     let seconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)
                     return .milliseconds(Int((seconds.isFinite ? max(seconds, 0) : 60) * 1000))
                 },
-                now: { ContinuousClock.now })
+                now: { ContinuousClock.now },
+                screenAway: {
+                    CGDisplayIsAsleep(CGMainDisplayID()) != 0
+                        || DragGuard.sessionAway(CGSessionCopyCurrentDictionary() as? [String: Any])
+                })
         }
     }
 
@@ -103,7 +112,8 @@ public final class DragGuard: DragConditionsReading {
         return DragConditions(
             zoomOn: system.zoomOn(), mainMenuBarOnScreen: menuBar.mainMenuBarOnScreen, windows: system.windows(),
             displays: system.displays(), menuOpen: menuBar.isMenuOpen, mouseButtonDown: system.buttonDown(),
-            sinceMouseMoved: system.sinceMouseMoved(), sinceSpaceChange: spaceChangedAt.map { $0.duration(to: now) })
+            sinceMouseMoved: system.sinceMouseMoved(), sinceSpaceChange: spaceChangedAt.map { $0.duration(to: now) },
+            screenAway: system.screenAway())
     }
 
     /// Whether Mission Control covers a display now (ADR-FURL-2026-11-13-001), from the window list and the displays
@@ -122,6 +132,17 @@ public final class DragGuard: DragConditionsReading {
     /// items once it is released (R3 of SPEC-FURL-2026-11-19-001).
     public var mouseButtonDown: Bool {
         system.buttonDown()
+    }
+
+    /// Whether `session`, as `CGSessionCopyCurrentDictionary` gives it, says that the screen is locked or that another
+    /// user's session is in front (R5 of SPEC-FURL-2026-12-24-001). macOS documents no key for the lock: without it the
+    /// screen counts as not locked.
+    nonisolated public static func sessionAway(_ session: [String: Any]?) -> Bool {
+        guard let session else { return false }
+        if let onConsole = session[kCGSessionOnConsoleKey as String] as? Bool, !onConsole {
+            return true
+        }
+        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     /// The window list as owners' bundles, levels and bounds: `bundleOf` maps an owner's process ID to its bundle, which

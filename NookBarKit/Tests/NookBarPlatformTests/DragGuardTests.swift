@@ -178,4 +178,23 @@ struct DragGuardTests {
             menuBar: Windows(), system: system(clock: Clock(), windows: [idleDock]), center: NotificationCenter())
         #expect(!idle.missionControlOpen)
     }
+
+    @Test("R5.a of SPEC-FURL-2026-12-24-001: a locked screen, or another user's session in front, is away")
+    func screenAway() {
+        let onConsole = kCGSessionOnConsoleKey as String
+        // This Mac on 2026-12-24, unlocked: on the console, with no lock key.
+        #expect(!DragGuard.sessionAway([onConsole: true]))
+        #expect(!DragGuard.sessionAway([:]))
+        #expect(!DragGuard.sessionAway(nil))
+        #expect(DragGuard.sessionAway([onConsole: true, "CGSSessionScreenIsLocked": true]))
+        #expect(!DragGuard.sessionAway([onConsole: true, "CGSSessionScreenIsLocked": false]))
+        #expect(DragGuard.sessionAway([onConsole: false]))
+        var away = system(clock: Clock())
+        away.screenAway = { true }
+        let guardian = DragGuard(menuBar: Windows(), system: away, center: NotificationCenter())
+        #expect(guardian.conditions().screenAway)
+        #expect(
+            !DragGuard(menuBar: Windows(), system: system(clock: Clock()), center: NotificationCenter()).conditions()
+                .screenAway)
+    }
 }

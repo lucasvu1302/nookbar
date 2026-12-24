@@ -323,6 +323,9 @@ final class NookBarRuntime {
         // R3 of SPEC-FURL-2026-11-21-006: after a Space change, a reading for a notch move waiting to be tried again.
         layout.onWantsReading = { menuBar.note(.spaceChanged) }
         zones.onEveryZoneShown = { menuBar.note(.zonesShown) }
+        // Hidden's items that macOS reordered while the zone is collapsed are put back once the Mac is at rest
+        // (SPEC-FURL-2026-12-24-001).
+        zones.onHiddenPairLook = { layout.noteHiddenPairLook(misplaced: $0) }
 
         // The secondary bar and the user's own items (slice 6): spacers, groups and widgets from layout.json, made
         // after NookBar's six; delegated clicks through EventDragger after a lease of the item's zone.
@@ -667,7 +670,7 @@ final class NookBarRuntime {
             let shortcutLine = event.logLine
             NookBarLog.shortcuts.notice("\(shortcutLine, privacy: .public)")
         }
-        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-11-25-002).
+        // HIDE-11: the icon hides by its length, never by `isVisible` (ADR-FURL-2026-12-24-001).
         shortcuts.onIconHiddenChange = { hidden in statusItem.setHidden(hidden) }
         final class MenusEndCache {
             var pid: pid_t?

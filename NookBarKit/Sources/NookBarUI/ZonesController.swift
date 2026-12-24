@@ -25,6 +25,9 @@ public enum ZoneEvent: Equatable, Sendable {
     case fillerSet(length: Double, iconX: Double)
     /// macOS dropped the filler, so it stays at 0 pt until NookBar starts again (R4.c).
     case fillerOff
+    /// The collapsed Hidden zone's divider, filler and extension came out of their order, as when macOS reorders
+    /// NookBar's items, with every item as AppKit showed it: once an episode (R1 of SPEC-FURL-2026-12-24-001).
+    case hiddenPairMisplaced([ControlItem: ControlFrame])
     /// AppKit kept its outer margin on a trimmed item, so margin trimming is off for the session (`SPEC-FURL-2026-11-24-005` R1.c).
     case marginTrimOff
     case problem(ZonesController.Problem)
@@ -64,6 +67,13 @@ public enum ZoneEvent: Equatable, Sendable {
             return HiddenFiller.logLine(length: length, iconX: iconX)
         case .fillerOff:
             return "Filler: off after a drop"
+        case .hiddenPairMisplaced(let frames):
+            let items = [ControlItem.hiddenDivider, .hiddenFiller, .hiddenExtension, .icon].map { control in
+                let seen = frames[control]
+                let place = seen.flatMap { $0.drawn && $0.visible ? "at \(Int($0.frame.minX))" : nil }
+                return "\(control.rawValue) \(place ?? "not drawn")"
+            }
+            return "Hidden's items are out of their order: " + items.joined(separator: ", ")
         case .marginTrimOff:
             return "Margin trim: off (window kept its margin)"
         case .changed(let visibility, let cause, let lengths, let width, let display, let windows):
@@ -404,6 +414,9 @@ public final class ZonesController {
     /// `LayoutController` can put them back in order (R1 of SPEC-FURL-2026-11-19-001); never for another show NookBar
     /// makes itself.
     @ObservationIgnored public var onEveryZoneShown: (() -> Void)?
+    /// Called after each look at the still bar with Hidden collapsed that can tell whether that zone's divider, filler
+    /// and extension are out of their order (D2 of SPEC-FURL-2026-12-24-001).
+    @ObservationIgnored public var onHiddenPairLook: ((Bool) -> Void)?
     /// Asked when auto-collapse is due (HIDE-05, R9 of slice 6): true keeps Hidden shown and collapses Always hidden
     /// only. Nil collapses every zone, as before.
     @ObservationIgnored public var keepsHiddenOnAutoCollapse: (@MainActor () async -> Bool)?
@@ -465,6 +478,9 @@ public final class ZonesController {
     /// macOS dropped the Hidden zone's filler once since NookBar started, so it stays at 0 pt (R4.c of
     /// SPEC-FURL-2026-11-24-004).
     @ObservationIgnored private var fillerOff = false
+    /// What the last look that could tell said of the order of Hidden's three items. It ends an episode only by finding
+    /// them in order, so that showing the zones logs nothing twice (D2 of SPEC-FURL-2026-12-24-001).
+    @ObservationIgnored private var hiddenPairSeenMisplaced = false
     @ObservationIgnored private let marginTrimmer: any ControlMarginTrimming
     /// AppKit kept its 16 pt outer margin on a trimmed control item once since NookBar started, so margin trimming
     /// stays off for the session (`SPEC-FURL-2026-11-24-005` R1.c).
@@ -643,7 +659,7 @@ public final class ZonesController {
         lengths.pair(forWidths: displayWidths(for: width))
     }
 
-    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-11-25-002): every
+    /// The widths the collapsed pair is taken for (D1 of SPEC-FURL-2026-11-20-001, ADR-FURL-2026-12-24-001): every
     /// connected display's, and the windows' display's when known, while two or more displays are connected; else
     /// `width`, or the display NookBar's windows are on, as before.
     private func displayWidths(for width: Double?) -> [Double] {
@@ -1161,6 +1177,13 @@ public final class ZonesController {
 
     public var isOutOfOrder: Bool {
         problem == .outOfOrder
+    }
+
+    /// Whether the last look at the collapsed bar that could tell found Hidden's divider, filler and extension out of
+    /// their order; false while Hidden shows and where the filler has no rule. Covered windows, as under Mission Control
+    /// (finding 35), leave it as it was (SPEC-FURL-2026-12-24-001).
+    public var hiddenPairMisplaced: Bool {
+        hiddenPairSeenMisplaced && !visibility.isShown(.hidden) && fillerHasRule
     }
 
     /// Each of NookBar's items as AppKit reports it, its frame, whether it is drawn and its `isVisible`: the empty stretch
@@ -1698,12 +1721,37 @@ public final class ZonesController {
             fillerOff = true
             onEvent?(.fillerOff)
         }
+        lookAtHiddenPair()
         let wanted = fillerLength(for: visibility, pair: appliedPair ?? collapsedPair)
         guard wanted != filler.length else { return }
         noteFiller(wanted)
         filler.setTrimmed(false)
         filler.length = wanted
         onPressShieldFactsChange?()
+    }
+
+    /// Whether the filler would take length where the icon is if it were in place, so that Hidden's three items out of
+    /// their order bring MenuBarAgent's « back (R1 of SPEC-FURL-2026-12-24-001).
+    private var fillerHasRule: Bool {
+        guard !fillerOff, items[.hiddenFiller] != nil, let icon = items[.icon]?.controlFrame else { return false }
+        return HiddenFiller.length(
+            icon: icon.frame, displays: connectedDisplays, pair: appliedPair ?? collapsedPair) > 0
+    }
+
+    /// On a still bar with Hidden collapsed: whether macOS left that zone's divider, filler and extension out of their
+    /// order. That is no problem of `check()`'s, since NookBar hides with them in any order; `LayoutController` puts
+    /// them back once the Mac is at rest (D2 of SPEC-FURL-2026-12-24-001).
+    private func lookAtHiddenPair() {
+        guard !visibility.isShown(.hidden), fillerHasRule else { return }
+        let frames = ownFrames
+        guard let misplaced = ControlCheck.hiddenPairMisplaced(frames, lengths: items.mapValues(\.length)) else {
+            return
+        }
+        if misplaced, !hiddenPairSeenMisplaced {
+            onEvent?(.hiddenPairMisplaced(frames))
+        }
+        hiddenPairSeenMisplaced = misplaced
+        onHiddenPairLook?(misplaced)
     }
 
     /// Non-blocking look at trimmed control windows after `apply` sets them without going through `settle()`, as at
@@ -2104,6 +2152,9 @@ public final class ZonesController {
                         self.applyRoomIfPending()
                     }
                     return
+                }
+                if report.dropped == nil {
+                    self.lookAtHiddenPair()
                 }
                 self.drawPendingLines()
                 self.makeWaitingCollapse()

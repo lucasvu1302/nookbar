@@ -13,7 +13,7 @@ public struct ControlFrame: Equatable, Sendable {
 }
 
 /// What NookBar learns about its own items from AppKit, with no permission and nothing read from another app (HIDE-23,
-/// HIDE-31, ADR-FURL-2026-11-25-002).
+/// HIDE-31, ADR-FURL-2026-12-24-001).
 public enum ControlCheck {
     public enum Placement: Equatable, Sendable {
         /// An item is not created yet, or still at AppKit's placeholder: at x 0, or at the x of another item.
@@ -84,7 +84,7 @@ public enum ControlCheck {
     }
 
     /// `check(_:visibility:)`, told what NookBar expects (R2 of SPEC-FURL-2026-11-20-001 and of
-    /// SPEC-FURL-2026-11-22-002, ADR-FURL-2026-11-25-002). A bar may keep an uneven collapsed pair's long item at its old
+    /// SPEC-FURL-2026-11-22-002, ADR-FURL-2026-12-24-001). A bar may keep an uneven collapsed pair's long item at its old
     /// place, reaching over its neighbour. On a display narrower than the widest that is the collapsed state, so the item
     /// is set aside; on the widest it is a real drop. Missing and placing are read first on every frame, the order on
     /// every frame but those items, and an overlap left once the set-aside items are out is still a drop.
@@ -110,6 +110,38 @@ public enum ControlCheck {
     public static func fillerDropped(_ frames: [ControlItem: ControlFrame]) -> Bool {
         guard let (filler, extensionFrame) = fillerBesideExtension(frames) else { return false }
         return filler.minX < extensionFrame.minX && filler.maxX > extensionFrame.minX + tolerance
+    }
+
+    /// Whether the collapsed Hidden zone's divider, filler and extension are out of their order, left to right, as macOS
+    /// left them when it reordered NookBar's items on 2026-12-24 (D1 of SPEC-FURL-2026-12-24-001). Never a problem of
+    /// `check`'s: NookBar hides with them in any order. Nil when the frames cannot tell: the icon not drawn, or the
+    /// extension not drawn with nothing to compare, or drawn with a frame not its own.
+    ///
+    /// Only a drawn window as wide as its item's length plus `windowPadding` counts, since macOS leaves stale frames of
+    /// items it dropped. A bar lays its items out from the right, so a divider or a filler that is drawn while the
+    /// extension is not sits right of it. A filler that is not drawn proves nothing: another app's window may cover it.
+    public static func hiddenPairMisplaced(
+        _ frames: [ControlItem: ControlFrame], lengths: [ControlItem: Double]
+    ) -> Bool? {
+        guard let icon = frames[.icon], icon.visible, icon.drawn, let extensionFrame = frames[.hiddenExtension],
+            extensionFrame.visible
+        else { return nil }
+        func place(_ control: ControlItem) -> Double? {
+            guard let seen = frames[control], seen.visible, seen.drawn, let length = lengths[control],
+                abs(seen.frame.width - (length + windowPadding)) <= tolerance
+            else { return nil }
+            return seen.frame.minX
+        }
+        let divider = place(.hiddenDivider)
+        let filler = place(.hiddenFiller)
+        if let divider, let filler, filler < divider {
+            return true
+        }
+        guard extensionFrame.drawn else {
+            return divider == nil && filler == nil ? nil : true
+        }
+        guard let extensionX = place(.hiddenExtension) else { return nil }
+        return [divider, filler].contains { $0.map { $0 > extensionX } ?? false }
     }
 
     /// The frames of the filler and of Hidden's extension, when both are on, drawn and placed.

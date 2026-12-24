@@ -6,7 +6,7 @@ decision-makers: [owner]
 scope: ["NookBarKit/Sources/NookBarCore/SecondaryBar.swift", "NookBarKit/Sources/NookBarCore/NookBarSettings.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPanel.swift", "NookBarKit/Sources/NookBarUI/QuickSearchPanel.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarController.swift", "NookBarKit/Sources/NookBarUI/PointerRevealController.swift", "NookBarKit/Sources/NookBarUI/ClickDelegator.swift", "NookBarKit/Sources/NookBarUI/ZonesController.swift", "NookBarKit/Sources/NookBarUI/LayoutController.swift", "NookBarKit/Sources/NookBarUI/OwnItemsController.swift", "NookBarKit/Sources/NookBarUI/SecondaryBarPane.swift", "NookBarKit/Sources/NookBarUI/SettingsWindowController.swift", "NookBarKit/Sources/NookBarUI/Resources/Localizable.xcstrings", "NookBar/NookBarRuntime.swift", "NookBar/NookBarSnapshots.swift", "docs/specs/nookbar-v1.md", "docs/architecture.md", "docs/behavior.md"]
 supersedes: [ADR-FURL-2026-11-17-006]
 superseded-by:
-refs: ["owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-001, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-26-007, ADR-FURL-2026-11-19-002, ADR-FURL-2026-11-17-001, ADR-FURL-2026-11-17-004, ADR-FURL-2026-11-25-002, BAR-01, BAR-02, BAR-03, BAR-04, BAR-06, HIDE-03, HIDE-06, HIDE-09, HIDE-29, SETT-04]
+refs: ["owner option cards 2026-11-28 (SPEC-FURL-2026-11-28-001)", SPEC-NOOKBAR-2026-11-26-001, SPEC-FURL-2026-11-28-001, ADR-FURL-2026-11-26-007, ADR-FURL-2026-11-19-002, ADR-FURL-2026-11-17-001, ADR-FURL-2026-11-17-004, ADR-FURL-2026-12-24-001, BAR-01, BAR-02, BAR-03, BAR-04, BAR-06, HIDE-03, HIDE-06, HIDE-09, HIDE-29, SETT-04]
 ---
 
 # Style SecondaryBarPanel as a neutral glass shelf with 16 pt corners and group separators, and keep its Retina, hover and repair rules

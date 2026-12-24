@@ -333,8 +333,8 @@ struct FillerZonesTests {
     }
 
     @Test(
-        "R5.a: a reading that finds the filler at the left end drags it to just left of the extension, once a session")
-    func repairsAMisplacedFillerOnce() async {
+        "R5.a: a reading that finds the filler at the left end drags it to just left of the extension, each time")
+    func repairsAMisplacedFiller() async {
         let rig = LayoutRig(bar: Self.upgradedBar())
         rig.note(.record)
         #expect(await rig.settle { rig.controller.lastArrangement?.kind == .repair })
@@ -344,12 +344,11 @@ struct FillerZonesTests {
                 .item("x"), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("h"), .own(.hiddenDivider),
                 .own(.hiddenFiller), .own(.hiddenExtension), .own(.icon), .item("a"), .item("b"),
             ])
-        // Moved away again in the same session, it is left alone.
+        // Moved away again in the same session, it is put back again (R3.b of SPEC-FURL-2026-12-24-001).
         rig.bar.slots = Self.upgradedBar().slots
-        let drags = rig.dragger.drags.count
         rig.note(.record)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(rig.dragger.drags.count == drags)
+        #expect(await rig.settle { rig.dragger.drags.count == 2 })
+        #expect(rig.bar.slots[5] == .own(.hiddenFiller))
     }
 
     @Test("R5.b: a bar without the filler, or with it in place, is not repaired for it", .tags(.negative))

@@ -235,7 +235,7 @@ struct ControlRepairTests {
         var finalFillerSpans: [ControlItem: ClosedRange<Double>] = [:]
         let finalWithFiller = reading(order: barWithFiller, ownSpans: &finalFillerSpans)
         #expect(ControlRepair.itemsBetweenHiddenExtensionAndIcon(in: finalWithFiller) == [])
-        #expect(!ControlRepair.fillerMisplaced(in: finalWithFiller))
+        #expect(!ControlRepair.hiddenPairMisplaced(in: finalWithFiller))
         #expect(ControlRepair.nextMove(in: finalWithFiller, ownSpans: finalFillerSpans) == nil)
         let arrWithFiller = try ArrangementPlanner.read(finalWithFiller.identities, zonesShown: true).get()
         #expect(arrWithFiller.hidden == [key("h0"), key("antigravity"), key("slack")])

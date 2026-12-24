@@ -13,6 +13,10 @@ All notable changes to NookBar. Format: [Keep a Changelog 1.1.0](https://keepach
 
 - The README is a guide for people who use NookBar: what it does, with a picture of each feature, which file fits your Mac, how to open it the first time and check a download, a quick start, how to update and uninstall it, and what to do when something goes wrong. The details for developers moved to `docs/development.md`, and the full description of NookBar's behaviour to `docs/behavior.md`. (`SPEC-FURL-2026-11-30-001`)
 
+### Fixed
+
+- macOS's « no longer stays on the wide display's menu bar after macOS puts NookBar's own items in another order, as it can when an item such as Now Playing appears. While Hidden is collapsed NookBar notices it, waits until no menu is open and the mouse has been still for two seconds, shows every zone for a few seconds while it ⌘-drags its items back, and hides them again; other apps' items keep their zones. It moves its items at most three times in ten minutes, never starts while the screen is locked, and stays stopped after you press Stop until the order is right. A try that an open menu or the mouse blocks before anything has moved does not count, and NookBar tries again the next time your Mac is at rest. (`SPEC-FURL-2026-12-24-001`, `ADR-FURL-2026-12-24-001`)
+
 ## [0.3.0] - 2026-11-28
 
 A new look for Settings and the menu bar since 0.2.0: four workspaces over each one's sections, the Apple Cobalt accent, capsules that glide when a zone opens, items dragged next to the icon tucked back into Hidden, and first support for macOS 26, not yet tried on a macOS 26 Mac.

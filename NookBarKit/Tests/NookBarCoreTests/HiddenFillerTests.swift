@@ -345,7 +345,7 @@ struct HiddenFillerTests {
             .own(.hiddenFiller), .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .item("hidden"),
             .own(.hiddenDivider), .own(.hiddenExtension), .own(.icon), .item("clock"),
         ])
-        #expect(ControlRepair.fillerMisplaced(in: upgraded))
+        #expect(ControlRepair.hiddenPairMisplaced(in: upgraded))
         let move = try #require(ControlRepair.nextMove(in: upgraded))
         #expect(move.control == .hiddenFiller)
         #expect(move.anchor == .hiddenExtension)
@@ -357,7 +357,7 @@ struct HiddenFillerTests {
         ])
         #expect(ControlRepair.landed(move, in: repaired))
         #expect(ControlRepair.nextMove(in: repaired) == nil)
-        #expect(!ControlRepair.fillerMisplaced(in: repaired))
+        #expect(!ControlRepair.hiddenPairMisplaced(in: repaired))
     }
 
     @Test("R5.a: with the filler against the extension, a divider elsewhere is dragged to just left of the filler")
@@ -370,7 +370,7 @@ struct HiddenFillerTests {
         #expect(move.control == .hiddenDivider)
         #expect(move.anchor == .hiddenFiller)
         #expect(move.beforeAnchor)
-        #expect(!ControlRepair.fillerMisplaced(in: split))
+        #expect(!ControlRepair.hiddenPairMisplaced(in: split))
     }
 
     @Test("R5.b: a reading without the filler is repaired as today, and plans no move for it", .tags(.negative))
@@ -380,7 +380,7 @@ struct HiddenFillerTests {
             .own(.hiddenExtension), .own(.icon),
         ])
         #expect(ControlRepair.nextMove(in: five) == nil)
-        #expect(!ControlRepair.fillerMisplaced(in: five))
+        #expect(!ControlRepair.hiddenPairMisplaced(in: five))
         let split = reading([
             .own(.alwaysHiddenDivider), .own(.alwaysHiddenExtension), .own(.hiddenDivider), .item("stray"),
             .own(.hiddenExtension), .own(.icon),
